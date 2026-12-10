@@ -7,20 +7,25 @@ cd "$(dirname "$0")"
 
 VERSION="${VERSION:-$(tr -d '[:space:]' < VERSION)}"
 OUT="${OUT:-dist}"
-ARCHS="${ARCHS:-amd64 arm64 386}"
+ARCHS="${ARCHS:-amd64 arm64 i386}"
 mkdir -p "$OUT"
 
 export CGO_ENABLED=0
 export GOOS=windows
 
 for arch in $ARCHS; do
+    case "$arch" in
+        i386 | 386) goarch="386" ;;
+        *) goarch="$arch" ;;
+    esac
+
     out="${OUT}/shebang-windows-${arch}.exe"
-    GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+    GOARCH="$goarch" go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
         -o "$out" .
 
     # Guard against silently building for the host architecture.
-    if ! go version -m "$out" | grep -q "GOARCH=${arch}"; then
-        echo "ERROR: $out was not built for GOARCH=${arch}" >&2
+    if ! go version -m "$out" | grep -q "GOARCH=${goarch}"; then
+        echo "ERROR: $out was not built for GOARCH=${goarch}" >&2
         exit 1
     fi
 done

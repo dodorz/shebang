@@ -37,7 +37,7 @@ script                      shebang.exe                 interpreter
 
 ### Release binary (recommended)
 
-Download `shebang-windows-amd64.zip`, `shebang-windows-arm64.zip`, or `shebang-windows-386.zip` (32-bit Windows) from [Releases](https://github.com/dodorz/shebang/releases), extract it, and add the folder to `PATH`.
+Download `shebang-windows-amd64.zip`, `shebang-windows-arm64.zip`, or `shebang-windows-i386.zip` (32-bit Windows) from [Releases](https://github.com/dodorz/shebang/releases), extract it, and add the folder to `PATH`.
 
 ### From source
 
@@ -45,7 +45,7 @@ Go 1.21+ is required.
 
 ```powershell
 .\build.ps1                        # dist\shebang.exe
-.\build.ps1 -AllArchitectures      # amd64 + arm64 + 386
+.\build.ps1 -AllArchitectures      # amd64 + arm64 + i386
 ```
 
 ```bash
@@ -253,7 +253,7 @@ GOOS=windows go vet ./...
 | `env.go` | `env` directives and recursion counter |
 | `util.go` | Env expansion, globs, path helpers |
 
-CI runs on Linux and Windows (vet, tests, optional race detector) and cross-compiles the Windows binaries for `amd64`, `arm64`, and `386`. Pushing an `x.y.z` tag builds a release with all three ZIPs and `SHA256SUMS.txt`.
+CI runs on Linux and Windows (vet, tests, optional race detector) and cross-compiles the Windows binaries for `amd64`, `arm64`, and `i386`. Pushing an `x.y.z` tag builds a release with all three ZIPs and `SHA256SUMS.txt`.
 
 ## License
 

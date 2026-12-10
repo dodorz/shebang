@@ -93,7 +93,7 @@ jobs:
       - name: Package
         run: |
           set -euo pipefail
-          for arch in amd64 arm64 386; do
+          for arch in amd64 arm64 i386; do
             stage="dist/stage-${arch}"
             mkdir -p "$stage"
             cp "dist/shebang-windows-${arch}.exe" "$stage/shebang.exe"
@@ -115,5 +115,5 @@ jobs:
           files: |
             dist/shebang-windows-amd64.zip
             dist/shebang-windows-arm64.zip
-            dist/shebang-windows-386.zip
+            dist/shebang-windows-i386.zip
             dist/SHA256SUMS.txt

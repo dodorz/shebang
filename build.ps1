@@ -23,17 +23,18 @@ try {
     $env:GOOS = "windows"
 
     $architectures = if ($AllArchitectures) {
-        @("amd64", "arm64", "386")
+        @("amd64", "arm64", "i386")
     } else {
         @((& go env GOARCH).Trim())
     }
 
     foreach ($arch in $architectures) {
-        $env:GOARCH = $arch
+        $goarch = if ($arch -eq "i386") { "386" } else { $arch }
+        $env:GOARCH = $goarch
         $name = switch ($arch) {
             "amd64" { "shebang.exe" }
             "arm64" { "shebang-windows-arm64.exe" }
-            "386" { "shebang-windows-386.exe" }
+            "i386" { "shebang-windows-i386.exe" }
             default { "shebang-windows-$arch.exe" }
         }
         $out = Join-Path $OutputDir $name
@@ -42,8 +43,8 @@ try {
             throw "构建失败: GOARCH=$arch"
         }
         $buildInfo = (& go version -m $out | Out-String)
-        if ($buildInfo -notmatch "GOARCH=$arch") {
-            throw "构建产物架构不匹配: $out 不是 GOARCH=$arch"
+        if ($buildInfo -notmatch "GOARCH=$goarch") {
+            throw "构建产物架构不匹配: $out 不是 GOARCH=$goarch"
         }
         Write-Host "已生成 $out"
     }

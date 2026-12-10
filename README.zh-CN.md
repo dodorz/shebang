@@ -38,7 +38,7 @@ Windows 没有 `#!` 机制，`.sh`、`.pl`、无扩展名的 Node/Python 脚本�
 
 ### 直接下载发布版（推荐）
 
-从 [Releases](https://github.com/dodorz/shebang/releases) 下载 `shebang-windows-amd64.zip`、`shebang-windows-arm64.zip` 或 `shebang-windows-386.zip`（32 位 Windows），解压后把目录加入 `PATH`。
+从 [Releases](https://github.com/dodorz/shebang/releases) 下载 `shebang-windows-amd64.zip`、`shebang-windows-arm64.zip` 或 `shebang-windows-i386.zip`（32 位 Windows），解压后把目录加入 `PATH`。
 
 ### 从源码构建
 
@@ -48,7 +48,7 @@ Windows：
 
 ```powershell
 .\build.ps1                     # 生成 dist\shebang.exe
-.\build.ps1 -AllArchitectures   # 同时生成 amd64 / arm64 / 386
+.\build.ps1 -AllArchitectures   # 同时生成 amd64 / arm64 / i386
 ```
 
 Linux/macOS 交叉编译：
@@ -286,7 +286,7 @@ GOOS=windows go vet ./...
 | `env.go` | `env` 指令与递归计数 |
 | `util.go` | 环境变量展开、通配、路径工具 |
 
-CI 在 Linux 与 Windows 上运行 vet、测试（Linux 额外跑 race）并交叉编译 `amd64`/`arm64`/`386` Windows 二进制；推送 `x.y.z` 标签会构建三个 ZIP 包和 `SHA256SUMS.txt` 并发布 Release。
+CI 在 Linux 与 Windows 上运行 vet、测试（Linux 额外跑 race）并交叉编译 `amd64`/`arm64`/`i386` Windows 二进制；推送 `x.y.z` 标签会构建三个 ZIP 包和 `SHA256SUMS.txt` 并发布 Release。
 
 ## 许可证
 
