@@ -41,6 +41,10 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw "构建失败: GOARCH=$arch"
         }
+        $buildInfo = (& go version -m $out | Out-String)
+        if ($buildInfo -notmatch "GOARCH=$arch") {
+            throw "构建产物架构不匹配: $out 不是 GOARCH=$arch"
+        }
         Write-Host "已生成 $out"
     }
 } finally {

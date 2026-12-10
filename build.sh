@@ -14,8 +14,15 @@ export CGO_ENABLED=0
 export GOOS=windows
 
 for arch in $ARCHS; do
-    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
-        -o "${OUT}/shebang-windows-${arch}.exe" .
+    out="${OUT}/shebang-windows-${arch}.exe"
+    GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
+        -o "$out" .
+
+    # Guard against silently building for the host architecture.
+    if ! go version -m "$out" | grep -q "GOARCH=${arch}"; then
+        echo "ERROR: $out was not built for GOARCH=${arch}" >&2
+        exit 1
+    fi
 done
 
 # Convenience copy for the common 64-bit build.
