@@ -155,8 +155,8 @@ func TestResolveExplicitPathShebang(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Interpreter != direct {
-		t.Errorf("explicit path should win, got %q", plan.Interpreter)
+	if !samePath(plan.Interpreter, direct) {
+		t.Errorf("explicit path should win, got %q, want %q", plan.Interpreter, direct)
 	}
 	if !equalStrings(plan.InterpArgs, []string{"-q", "-u"}) {
 		t.Errorf("InterpArgs = %q", plan.InterpArgs)

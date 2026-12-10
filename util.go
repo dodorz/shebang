@@ -182,8 +182,12 @@ func samePath(a, b string) bool {
 	}
 	a = filepath.Clean(a)
 	b = filepath.Clean(b)
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(a, b)
+	if a == b || (runtime.GOOS == "windows" && strings.EqualFold(a, b)) {
+		return true
 	}
-	return a == b
+	// Fall back to inode identity so symlinks, hard links and 8.3 short names
+	// are recognized as the same file.
+	sa, errA := os.Stat(a)
+	sb, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(sa, sb)
 }
