@@ -23,9 +23,10 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 $target = Join-Path $InstallDir "shebang.exe"
 Copy-Item -LiteralPath $Exe -Destination $target -Force
 Write-Host "已安装: $target"
+& $target --version
 
-$configPath = Join-Path $InstallDir "shebang.json"
-$example = Join-Path $scriptRoot "config.example.json"
+$configPath = Join-Path $InstallDir "shebang.yaml"
+$example = Join-Path $scriptRoot "config.example.yaml"
 if ((Test-Path -LiteralPath $configPath) -and -not $ForceConfig) {
     Write-Host "保留已有配置: $configPath"
 } elseif (Test-Path -LiteralPath $example) {

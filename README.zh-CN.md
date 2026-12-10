@@ -25,7 +25,7 @@ Windows 没有 `#!` 机制，`.sh`、`.pl`、无扩展名的 Node/Python 脚本�
 - 支持 POSIX shebang 语义，也支持 `/usr/bin/env`、`env -S`、`env -i`、`env -u`、`NAME=VALUE`
 - 支持 Windows 风格 shebang（`#!C:\Python312\python.exe -u`）以及带空格的引号路径
 - 支持 UTF-8 BOM、CRLF、单行无换行符的脚本
-- 可配置解释器候选路径、附加参数、别名（含 `*` 通配符）、扩展名映射、搜索路径
+- YAML 配置：解释器候选路径、附加参数、别名（含 `*` 通配符）、扩展名映射、搜索路径
 - 候选路径支持 `%VAR%`、`$VAR`、`${VAR}`、`~` 环境变量展开和 `*` 通配
 - 自动处理 Git Bash / MSYS / Cygwin 的路径风格（脚本路径转成正斜杠）
 - `.bat` / `.cmd` 解释器自动通过 `cmd.exe /c` 启动
@@ -38,17 +38,17 @@ Windows 没有 `#!` 机制，`.sh`、`.pl`、无扩展名的 Node/Python 脚本�
 
 ### 直接下载发布版（推荐）
 
-从 [Releases](https://github.com/dodorz/shebang/releases) 下载 `shebang-windows-amd64.zip`（或 `arm64`），解压后把目录加入 `PATH`。
+从 [Releases](https://github.com/dodorz/shebang/releases) 下载 `shebang-windows-amd64.zip`、`shebang-windows-arm64.zip` 或 `shebang-windows-386.zip`（32 位 Windows），解压后把目录加入 `PATH`。
 
 ### 从源码构建
 
-需要 Go 1.21+（无需第三方依赖）。
+需要 Go 1.21+。
 
 Windows：
 
 ```powershell
 .\build.ps1                     # 生成 dist\shebang.exe
-.\build.ps1 -AllArchitectures   # 同时生成 amd64 / arm64
+.\build.ps1 -AllArchitectures   # 同时生成 amd64 / arm64 / 386
 ```
 
 Linux/macOS 交叉编译：
@@ -60,7 +60,7 @@ Linux/macOS 交叉编译：
 也可以直接：
 
 ```bash
-GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=0.1.0" -o shebang.exe .
+GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$(cat VERSION)" -o shebang.exe .
 ```
 
 ### 安装脚本
@@ -74,7 +74,7 @@ GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=0.1
 脚本会：
 
 1. 复制 `shebang.exe` 到 `%LOCALAPPDATA%\shebang`
-2. 首次安装时写入便携配置 `%LOCALAPPDATA%\shebang\shebang.json`
+2. 首次安装时写入便携配置 `%LOCALAPPDATA%\shebang\shebang.yaml`
 3. 可选地把安装目录加入**用户** PATH（新开终端生效）
 4. 可选地在 `HKCU\Software\Classes` 中注册文件关联
 
@@ -89,6 +89,16 @@ Set-Item -Path "HKCU:\Software\Classes\.sh" -Value "ShebangScript"
 ```
 
 之后 `.\build.sh`、双击 `.sh` 文件都会走 shebang。注意：Windows 无法给**没有扩展名**的文件建立关联，这类脚本请用 `shebang .\script` 运行。
+
+## 版本号
+
+版本号不只记录在标签里，也记录在源码中：
+
+- `VERSION` 是唯一真相来源；`build.sh`、`build.ps1` 和 CI 都读取它。
+- `version.go` 保存普通 `go build` 使用的默认值；`TestVersionMatchesFile` 会在两者不一致时失败。
+- Release 标签使用 `x.y.z`（不带 `v` 前缀）。标签与 `VERSION` 不一致时 Release 工作流会拒绝发布，并通过 `-X main.version=<tag>` 注入二进制。
+
+发布前先更新这两个文件，再打标签。
 
 ## 用法
 
@@ -107,7 +117,7 @@ shebang --init [配置文件路径]
 | `-l, --list` | 列出配置来源、解释器、别名和扩展名映射 |
 | `--init [路径]` | 生成配置模板（默认写入用户配置目录） |
 | `--force` | 配合 `--init`，覆盖已存在文件 |
-| `--print-defaults` | 输出完整的内置默认配置（JSON） |
+| `--print-defaults` | 输出完整的内置默认配置（YAML） |
 | `-V, --version` | 版本 |
 | `-h, --help` | 帮助 |
 
@@ -120,7 +130,7 @@ shebang .\deploy.sh
 shebang .\tool.py --verbose "some arg"
 shebang -i "python -u" .\main.py
 shebang --which .\notify.rb
-set SHEBANG_CONFIG=C:\conf\shebang.json
+set SHEBANG_CONFIG=C:\conf\shebang.yaml
 ```
 
 `--which` 输出：
@@ -141,61 +151,57 @@ Shebang   : #!/usr/bin/env -S python3 -u
 从低到高依次合并（后者覆盖前者，`aliases`/`extensions` 按 key 覆盖，`searchPath` 前者优先）：
 
 1. 程序内置默认值
-2. `%ProgramData%\shebang\config.json`（系统级）
-3. 与 `shebang.exe` 同目录的 `shebang.json`（便携配置）
-4. `%AppData%\shebang\config.json`（用户级）
+2. `%ProgramData%\shebang\config.yaml`（系统级）
+3. 与 `shebang.exe` 同目录的 `shebang.yaml`（便携配置）
+4. `%AppData%\shebang\config.yaml`（用户级）
 5. `--config <路径>` 或环境变量 `SHEBANG_CONFIG`（显式指定，必须存在）
+
+每个位置也接受 `.yml` 后缀（两者同时存在时优先 `.yaml`）。
 
 `--list` 会显示每个来源是否加载成功。配置中的键名大小写不敏感；以 `_` 或 `$` 开头的顶层键会被忽略，可用来写注释。
 
 ### 字段
 
-```jsonc
-{
-  // "posix"（默认）：解释器之后的整行作为单个参数（符合内核 shebang 语义）
-  // "split"：按空白/引号拆分成多个参数
-  "shebangArgsMode": "posix",
+```yaml
+# "posix"（默认）：解释器之后的整行作为单个参数（符合内核 shebang 语义）
+# "split"：按空白/引号拆分成多个参数
+shebangArgsMode: posix
 
-  // 既无 shebang、扩展名也没有映射时使用的解释器
-  "defaultInterpreter": "",
+# 既无 shebang、扩展名也没有映射时使用的解释器
+defaultInterpreter: ""
 
-  // 在 PATH 之前搜索的目录
-  "searchPath": ["%USERPROFILE%\\bin"],
+# 在 PATH 之前搜索的目录
+searchPath:
+  - "%USERPROFILE%\\bin"
 
-  "interpreters": {
-    // 简写：字符串 = 单个候选
-    "python": "python.exe",
+interpreters:
+  # 简写：字符串 = 单个候选
+  python: python.exe
 
-    // 简写：数组 = 候选列表
-    "node": ["node.exe", "%ProgramFiles%/nodejs/node.exe"],
+  # 简写：数组 = 候选列表
+  node: [node.exe, "%ProgramFiles%/nodejs/node.exe"]
 
-    // 完整写法
-    "bash": {
-      "candidates": [
-        "bash.exe",
-        "%ProgramFiles%/Git/bin/bash.exe",
-        "C:/msys64/usr/bin/bash.exe"
-      ],
-      // 插入到解释器与脚本路径之间的固定参数
-      "args": [],
-      // native（默认）或 posix（脚本路径转成正斜杠，Git Bash 等需要）
-      "pathStyle": "posix"
-    }
-  },
+  # 完整写法
+  bash:
+    candidates:
+      - bash.exe
+      - "%ProgramFiles%/Git/bin/bash.exe"
+      - C:/msys64/usr/bin/bash.exe
+    # 插入到解释器与脚本路径之间的固定参数
+    args: []
+    # native（默认）或 posix（脚本路径转成正斜杠，Git Bash 等需要）
+    pathStyle: posix
 
-  // 把 shebang 中的解释器名称映射到另一个名称，支持 * 通配
-  "aliases": {
-    "python3*": "python",
-    "sh": "bash"
-  },
+# 把 shebang 中的解释器名称映射到另一个名称，支持 * 通配
+aliases:
+  "python3*": python
+  sh: bash
 
-  // 无 shebang 时按扩展名选解释器（键不区分大小写）
-  "extensions": {
-    ".py": "python",
-    ".js": "node",
-    ".sh": "bash"
-  }
-}
+# 无 shebang 时按扩展名选解释器（键不区分大小写）
+extensions:
+  .py: python
+  .js: node
+  .sh: bash
 ```
 
 候选值（`candidates`）按顺序尝试：
@@ -205,7 +211,7 @@ Shebang   : #!/usr/bin/env -S python3 -u
 - 含 `*` / `?` / `[` 时按通配展开（Windows 下自动做一次不区分大小写的兜底匹配）
 - `%LOCALAPPDATA%`、`$HOME`、`${HOME}`、`~` 会先展开
 
-`--print-defaults` 可导出内置默认配置，[config.example.json](config.example.json) 就是它的副本。
+`--print-defaults` 可导出内置默认配置（YAML），[config.example.yaml](config.example.yaml) 就是它的副本。
 
 ### shebang 解析规则
 
@@ -231,8 +237,11 @@ Shebang   : #!/usr/bin/env -S python3 -u
 
 用 `shebang --list` 查看 `python` 的候选是否命中；也可以 `shebang --which .\x.py` 看解析结果。安装 Python 后若仍未在 PATH，可在配置文件写死：
 
-```json
-{"interpreters": {"python": ["C:\\Python312\\python.exe"]}}
+```yaml
+interpreters:
+  python:
+    candidates:
+      - C:\Python312\python.exe
 ```
 
 **Q：`#!/bin/sh` 的脚本能用吗？**
@@ -277,7 +286,7 @@ GOOS=windows go vet ./...
 | `env.go` | `env` 指令与递归计数 |
 | `util.go` | 环境变量展开、通配、路径工具 |
 
-CI 在 Linux 与 Windows 上运行 vet、测试（Linux 额外跑 race）并交叉编译 Windows 二进制；推送 `v*` 标签会构建 `amd64`/`arm64` ZIP 包和 `SHA256SUMS.txt` 并发布 Release。
+CI 在 Linux 与 Windows 上运行 vet、测试（Linux 额外跑 race）并交叉编译 `amd64`/`arm64`/`386` Windows 二进制；推送 `x.y.z` 标签会构建三个 ZIP 包和 `SHA256SUMS.txt` 并发布 Release。
 
 ## 许可证
 

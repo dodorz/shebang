@@ -1,13 +1,14 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 type cliOptions struct {
@@ -44,12 +45,12 @@ func run(args []string) int {
 		fmt.Printf("shebang %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
 		return 0
 	case opts.printDefaults:
-		data, err := json.MarshalIndent(builtinConfig(), "", "  ")
+		data, err := yaml.Marshal(builtinConfig())
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "shebang: %v\n", err)
 			return 1
 		}
-		fmt.Fprintf(os.Stdout, "%s\n", data)
+		fmt.Fprint(os.Stdout, string(data))
 		return 0
 	case opts.initConfig:
 		path := opts.initPath
@@ -293,7 +294,7 @@ const usageText = `shebang — Windows 通用 shebang 启动器
   -i, --interpreter <名称>   忽略脚本 shebang，强制使用指定解释器（可用 "名称 参数" 形式）
   -n, --which                只显示解析结果，不执行脚本
   -l, --list                 列出配置来源、解释器和别名
-      --print-defaults       输出完整的内置默认配置（JSON）
+      --print-defaults       输出完整的内置默认配置（YAML）
       --init [路径]          生成示例配置文件（默认写入用户配置目录）
       --force                配合 --init 使用，允许覆盖已存在的文件
   -V, --version              显示版本
@@ -304,7 +305,7 @@ const usageText = `shebang — Windows 通用 shebang 启动器
   shebang .\tool.py --verbose
   shebang -i node .\entry
   shebang --which .\deploy.rb
-  set SHEBANG_CONFIG=C:\conf\shebang.json
+  set SHEBANG_CONFIG=C:\conf\shebang.yaml
 
 说明:
   * 本程序读取脚本首行 shebang（支持 /usr/bin/env、env -S、Windows 风格路径），

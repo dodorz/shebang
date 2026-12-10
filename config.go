@@ -2,12 +2,13 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Interpreter describes how a shebang interpreter name maps to a real
@@ -16,64 +17,105 @@ type Interpreter struct {
 	// Candidates are tried in order. They may be bare command names (searched
 	// on PATH), absolute/relative paths, include %VAR%/$VAR references, or
 	// contain glob wildcards.
-	Candidates []string `json:"candidates,omitempty"`
+	Candidates []string `yaml:"candidates,omitempty"`
 	// Command is a convenience alias for a single candidate.
-	Command string `json:"command,omitempty"`
+	Command string `yaml:"command,omitempty"`
 	// Args are inserted between the interpreter and the script path.
-	Args []string `json:"args,omitempty"`
+	Args []string `yaml:"args,omitempty"`
 	// PathStyle controls how the script path is rendered: "native" (default
 	// on Windows) or "posix" (forward slashes, for Git Bash/MSYS/Cygwin).
 	// Empty means auto-detect from the interpreter name.
-	PathStyle string `json:"pathStyle,omitempty"`
+	PathStyle string `yaml:"pathStyle,omitempty"`
 }
 
-// UnmarshalJSON accepts a string, an array of strings, or a full object.
-func (in *Interpreter) UnmarshalJSON(data []byte) error {
-	trimmed := bytes.TrimSpace(data)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
-		*in = Interpreter{}
-		return nil
+// UnmarshalYAML accepts a string, an array of strings, or a full mapping.
+func (in *Interpreter) UnmarshalYAML(node *yaml.Node) error {
+	if node.Kind == yaml.AliasNode {
+		node = node.Alias
 	}
-	switch trimmed[0] {
-	case '"':
-		var s string
-		if err := json.Unmarshal(trimmed, &s); err != nil {
-			return err
+	switch node.Kind {
+	case yaml.ScalarNode:
+		if node.Tag == "!!null" {
+			*in = Interpreter{}
+			return nil
 		}
-		*in = Interpreter{Candidates: []string{s}}
+		*in = Interpreter{Candidates: []string{node.Value}}
 		return nil
-	case '[':
-		var list []string
-		if err := json.Unmarshal(trimmed, &list); err != nil {
+	case yaml.SequenceNode:
+		list, err := stringList(node, "interpreters")
+		if err != nil {
 			return err
 		}
 		*in = Interpreter{Candidates: list}
 		return nil
-	case '{':
-		var aux struct {
-			Candidates []string `json:"candidates"`
-			Command    string   `json:"command"`
-			Args       []string `json:"args"`
-			PathStyle  string   `json:"pathStyle"`
+	case yaml.MappingNode:
+		var out Interpreter
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			key := node.Content[i]
+			val := node.Content[i+1]
+			if key.Kind != yaml.ScalarNode {
+				return errors.New("解释器配置的字段名必须是字符串")
+			}
+			var err error
+			switch key.Value {
+			case "candidates":
+				out.Candidates, err = stringList(val, key.Value)
+			case "command":
+				out.Command, err = scalarString(val, key.Value)
+			case "args":
+				out.Args, err = stringList(val, key.Value)
+			case "pathStyle":
+				out.PathStyle, err = scalarString(val, key.Value)
+			default:
+				return fmt.Errorf("解释器配置包含未知字段 %q（可用: candidates, command, args, pathStyle）", key.Value)
+			}
+			if err != nil {
+				return err
+			}
 		}
-		dec := json.NewDecoder(bytes.NewReader(trimmed))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&aux); err != nil {
-			return err
+		if out.Command != "" {
+			out.Candidates = append([]string{out.Command}, out.Candidates...)
+			out.Command = ""
 		}
-		candidates := aux.Candidates
-		if aux.Command != "" {
-			candidates = append([]string{aux.Command}, candidates...)
-		}
-		*in = Interpreter{
-			Candidates: candidates,
-			Args:       aux.Args,
-			PathStyle:  aux.PathStyle,
-		}
+		*in = out
 		return nil
 	default:
-		return errors.New("解释器配置必须是字符串、字符串数组或对象")
+		return errors.New("解释器配置必须是字符串、字符串数组或映射")
 	}
+}
+
+func scalarString(node *yaml.Node, field string) (string, error) {
+	if node.Kind == yaml.AliasNode {
+		node = node.Alias
+	}
+	if node.Kind != yaml.ScalarNode {
+		return "", fmt.Errorf("%s 必须是字符串", field)
+	}
+	if node.Tag == "!!null" {
+		return "", nil
+	}
+	return node.Value, nil
+}
+
+func stringList(node *yaml.Node, field string) ([]string, error) {
+	if node.Kind == yaml.AliasNode {
+		node = node.Alias
+	}
+	if node.Kind == yaml.ScalarNode && node.Tag == "!!null" {
+		return nil, nil
+	}
+	if node.Kind != yaml.SequenceNode {
+		return nil, fmt.Errorf("%s 必须是字符串数组", field)
+	}
+	out := make([]string, 0, len(node.Content))
+	for _, item := range node.Content {
+		s, err := scalarString(item, field)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, nil
 }
 
 func (in Interpreter) names() []string {
@@ -89,12 +131,12 @@ func (in Interpreter) names() []string {
 // Config is the merged runtime configuration.
 type Config struct {
 	// ShebangArgsMode is "posix" (default) or "split".
-	ShebangArgsMode    string                 `json:"shebangArgsMode,omitempty"`
-	DefaultInterpreter string                 `json:"defaultInterpreter,omitempty"`
-	SearchPath         []string               `json:"searchPath,omitempty"`
-	Interpreters       map[string]Interpreter `json:"interpreters,omitempty"`
-	Aliases            map[string]string      `json:"aliases,omitempty"`
-	Extensions         map[string]string      `json:"extensions,omitempty"`
+	ShebangArgsMode    string                 `yaml:"shebangArgsMode,omitempty"`
+	DefaultInterpreter string                 `yaml:"defaultInterpreter,omitempty"`
+	SearchPath         []string               `yaml:"searchPath,omitempty"`
+	Interpreters       map[string]Interpreter `yaml:"interpreters,omitempty"`
+	Aliases            map[string]string      `yaml:"aliases,omitempty"`
+	Extensions         map[string]string      `yaml:"extensions,omitempty"`
 }
 
 // ConfigSource reports where configuration was loaded from.
@@ -288,40 +330,51 @@ func mergeConfig(dst, src *Config) {
 	}
 }
 
-// parseConfigData decodes and validates a configuration file.
-// Keys starting with "_" or "$" are ignored, which allows comments/metadata.
+// parseConfigData decodes and validates a YAML configuration file.
+// Top-level keys starting with "_" or "$" are ignored and may be used as comments.
 func parseConfigData(data []byte, path string) (*Config, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	var raw map[string]json.RawMessage
-	if err := dec.Decode(&raw); err != nil {
-		return nil, fmt.Errorf("%s: JSON 格式错误: %w", path, err)
+	var root yaml.Node
+	if err := yaml.Unmarshal(data, &root); err != nil {
+		return nil, fmt.Errorf("%s: YAML 格式错误: %w", path, err)
+	}
+	if root.Kind == 0 || len(root.Content) == 0 {
+		return &Config{}, nil
 	}
 
-	var cfg Config
-	for key, val := range raw {
-		if key == "" || key[0] == '_' || key[0] == '$' {
+	doc := &root
+	if doc.Kind == yaml.DocumentNode {
+		doc = doc.Content[0]
+	}
+	if doc.Kind == yaml.ScalarNode && doc.Tag == "!!null" {
+		return &Config{}, nil
+	}
+	if doc.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("%s: 配置根节点必须是映射（key: value）", path)
+	}
+
+	// Drop comment-style keys before strict decoding.
+	filtered := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	for i := 0; i+1 < len(doc.Content); i += 2 {
+		key := doc.Content[i]
+		if key.Kind != yaml.ScalarNode {
+			return nil, fmt.Errorf("%s: 顶层键必须是字符串", path)
+		}
+		name := key.Value
+		if name == "" || name[0] == '_' || name[0] == '$' {
 			continue
 		}
-		var err error
-		switch key {
-		case "shebangArgsMode":
-			err = json.Unmarshal(val, &cfg.ShebangArgsMode)
-		case "defaultInterpreter":
-			err = json.Unmarshal(val, &cfg.DefaultInterpreter)
-		case "searchPath":
-			err = json.Unmarshal(val, &cfg.SearchPath)
-		case "interpreters":
-			err = json.Unmarshal(val, &cfg.Interpreters)
-		case "aliases":
-			err = json.Unmarshal(val, &cfg.Aliases)
-		case "extensions":
-			err = json.Unmarshal(val, &cfg.Extensions)
-		default:
-			return nil, fmt.Errorf("%s: 未知配置项 %q（可用: shebangArgsMode, defaultInterpreter, searchPath, interpreters, aliases, extensions）", path, key)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("%s: 配置项 %q: %w", path, key, err)
-		}
+		filtered.Content = append(filtered.Content, key, doc.Content[i+1])
+	}
+
+	encoded, err := yaml.Marshal(filtered)
+	if err != nil {
+		return nil, fmt.Errorf("%s: 无法重新编码配置: %w", path, err)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(encoded))
+	dec.KnownFields(true)
+	var cfg Config
+	if err := dec.Decode(&cfg); err != nil {
+		return nil, fmt.Errorf("%s: YAML 配置项错误: %w", path, err)
 	}
 
 	switch cfg.ShebangArgsMode {
@@ -344,54 +397,74 @@ func userConfigPath() (string, error) {
 	if err != nil || dir == "" {
 		return "", errors.New("无法确定用户配置目录")
 	}
-	return filepath.Join(dir, "shebang", "config.json"), nil
+	return filepath.Join(dir, "shebang", "config.yaml"), nil
 }
 
-// configTemplate is written by --init. Keys starting with "_" are ignored.
-const configTemplate = `{
-  "_说明": "以下划线或 $ 开头的键会被忽略；本文件仅覆盖/扩展内置配置，删除不需要的条目即可",
-  "shebangArgsMode": "posix",
-  "defaultInterpreter": "",
-  "searchPath": [
-    "%USERPROFILE%\\bin"
-  ],
-  "interpreters": {
-    "python": {
-      "candidates": [
-        "python.exe",
-        "python3.exe",
-        "%LOCALAPPDATA%/Programs/Python/Python3*/python.exe",
-        "%ProgramFiles%/Python3*/python.exe",
-        "py.exe"
-      ]
-    },
-    "node": {
-      "candidates": ["node.exe", "%ProgramFiles%/nodejs/node.exe"],
-      "args": []
-    },
-    "bash": {
-      "candidates": ["bash.exe", "%ProgramFiles%/Git/bin/bash.exe"],
-      "pathStyle": "posix"
-    },
-    "my-tool": {
-      "candidates": ["C:/tools/my-tool.exe"],
-      "args": ["--quiet"]
-    }
-  },
-  "aliases": {
-    "python3*": "python",
-    "sh": "bash"
-  },
-  "extensions": {
-    ".py": "python",
-    ".js": "node",
-    ".sh": "bash"
-  }
-}
+// configTemplate is written by --init. It is a YAML document with comments.
+const configTemplate = `# shebang 配置模板
+# 可删除不需要的条目；本文件仅覆盖/扩展内置默认配置。
+# 以 _ 或 $ 开头的键会被忽略，可当作注释。
+# 路径支持 %环境变量%、$环境变量%、~ 和 * 通配；Windows 路径建议用单引号。
+
+shebangArgsMode: posix
+defaultInterpreter: ""
+searchPath:
+  - "%USERPROFILE%\\bin"
+
+interpreters:
+  python:
+    candidates:
+      - python.exe
+      - python3.exe
+      - "%LOCALAPPDATA%/Programs/Python/Python3*/python.exe"
+      - "%ProgramFiles%/Python3*/python.exe"
+      - py.exe
+
+  node:
+    candidates:
+      - node.exe
+      - "%ProgramFiles%/nodejs/node.exe"
+    args: []
+
+  bash:
+    candidates:
+      - bash.exe
+      - "%ProgramFiles%/Git/bin/bash.exe"
+    # posix = 把脚本路径转成正斜杠，适合 Git Bash / MSYS / Cygwin
+    pathStyle: posix
+
+  # 示例：给自定义解释器加固定参数
+  my-tool:
+    command: C:/tools/my-tool.exe
+    args:
+      - "--quiet"
+
+aliases:
+  "python3*": python
+  sh: bash
+
+extensions:
+  .py: python
+  .js: node
+  .sh: bash
 `
 
+// pickConfigFile returns the first existing candidate (or the first candidate
+// when none exist) so .yaml/.yml variants can coexist.
+func pickConfigFile(paths ...string) string {
+	for _, p := range paths {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	if len(paths) > 0 {
+		return paths[0]
+	}
+	return ""
+}
+
 // loadConfig builds the effective configuration, merging (lowest to highest):
-// built-ins, ProgramData, a portable shebang.json next to the executable,
+// built-ins, ProgramData, a portable shebang.yaml next to the executable,
 // the user config, and finally an explicitly requested file.
 func loadConfig(explicit string) (*Config, []ConfigSource, error) {
 	cfg := builtinConfig()
@@ -399,13 +472,25 @@ func loadConfig(explicit string) (*Config, []ConfigSource, error) {
 
 	var files []ConfigSource
 	if pd := os.Getenv("ProgramData"); pd != "" {
-		files = append(files, ConfigSource{Kind: "系统级", Path: filepath.Join(pd, "shebang", "config.json")})
+		dir := filepath.Join(pd, "shebang")
+		files = append(files, ConfigSource{Kind: "系统级", Path: pickConfigFile(
+			filepath.Join(dir, "config.yaml"),
+			filepath.Join(dir, "config.yml"),
+		)})
 	}
 	if exe, err := os.Executable(); err == nil {
-		files = append(files, ConfigSource{Kind: "exe 同目录", Path: filepath.Join(filepath.Dir(exe), "shebang.json")})
+		dir := filepath.Dir(exe)
+		files = append(files, ConfigSource{Kind: "exe 同目录", Path: pickConfigFile(
+			filepath.Join(dir, "shebang.yaml"),
+			filepath.Join(dir, "shebang.yml"),
+		)})
 	}
 	if uc, err := os.UserConfigDir(); err == nil && uc != "" {
-		files = append(files, ConfigSource{Kind: "用户级", Path: filepath.Join(uc, "shebang", "config.json")})
+		dir := filepath.Join(uc, "shebang")
+		files = append(files, ConfigSource{Kind: "用户级", Path: pickConfigFile(
+			filepath.Join(dir, "config.yaml"),
+			filepath.Join(dir, "config.yml"),
+		)})
 	}
 	if explicit == "" {
 		explicit = os.Getenv("SHEBANG_CONFIG")

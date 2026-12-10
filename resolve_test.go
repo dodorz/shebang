@@ -317,7 +317,7 @@ func TestParseArgs(t *testing.T) {
 		{args: []string{"-n", "script.py"}, script: "script.py", which: true},
 		{args: []string{"-i", "node", "--", "script"}, script: "script", interp: "node"},
 		{args: []string{"-i=node", "script"}, script: "script", interp: "node"},
-		{args: []string{"-c", "cfg.json", "script"}, script: "script", config: "cfg.json"},
+		{args: []string{"-c", "cfg.yaml", "script"}, script: "script", config: "cfg.yaml"},
 		{args: []string{"--bad", "script"}, script: "script", wantErr: true},
 	}
 	for _, tt := range tests {

@@ -29,7 +29,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.mod
+          cache-dependency-path: go.sum
 
       - name: Check formatting
         if: runner.os == 'Linux'
@@ -65,11 +65,15 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Read version
+        id: version
+        run: echo "version=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
 
       - name: Cross-compile
         env:
-          VERSION: 0.0.0-dev+${{ github.sha }}
+          VERSION: ${{ steps.version.outputs.version }}-dev+${{ github.sha }}
         run: ./build.sh
 
       - name: Show binaries

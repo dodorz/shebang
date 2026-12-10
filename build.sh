@@ -5,17 +5,22 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-VERSION="${VERSION:-0.1.0}"
+VERSION="${VERSION:-$(tr -d '[:space:]' < VERSION)}"
 OUT="${OUT:-dist}"
+ARCHS="${ARCHS:-amd64 arm64 386}"
 mkdir -p "$OUT"
 
 export CGO_ENABLED=0
 export GOOS=windows
 
-for arch in amd64 arm64; do
+for arch in $ARCHS; do
     go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" \
         -o "${OUT}/shebang-windows-${arch}.exe" .
 done
 
-cp "${OUT}/shebang-windows-amd64.exe" "${OUT}/shebang.exe"
+# Convenience copy for the common 64-bit build.
+if [ -f "${OUT}/shebang-windows-amd64.exe" ]; then
+    cp "${OUT}/shebang-windows-amd64.exe" "${OUT}/shebang.exe"
+fi
+
 ls -lh "$OUT"
