@@ -1,0 +1,6 @@
+dist/
+shebang
+shebang.exe
+shebang-dev
+*.test
+*.prof
